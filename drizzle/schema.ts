@@ -61,11 +61,128 @@ export const renderJobs = mysqlTable("renderJobs", {
   outputKey: varchar("outputKey", { length: 512 }),
   outputUrl: text("outputUrl"),
   errorMessage: text("errorMessage"),
+  workerId: varchar("workerId", { length: 96 }),
+  claimedAt: timestamp("claimedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   completedAt: timestamp("completedAt"),
+});
+
+export const renderWorkers = mysqlTable("renderWorkers", {
+  id: int("id").autoincrement().primaryKey(),
+  workerId: varchar("workerId", { length: 96 }).notNull().unique(),
+  label: varchar("label", { length: 128 }).notNull(),
+  version: varchar("version", { length: 64 }).notNull(),
+  capabilitiesJson: text("capabilitiesJson").notNull(),
+  lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const footageAssets = mysqlTable("footageAssets", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  projectId: int("projectId").notNull(),
+  filename: varchar("filename", { length: 255 }).notNull(),
+  storageKey: varchar("storageKey", { length: 512 }).notNull(),
+  storageUrl: text("storageUrl").notNull(),
+  contentHash: varchar("contentHash", { length: 96 }),
+  durationMs: int("durationMs").notNull(),
+  width: int("width"),
+  height: int("height"),
+  fps: int("fps"),
+  status: mysqlEnum("status", ["uploaded", "processing", "analyzed", "failed"])
+    .default("uploaded")
+    .notNull(),
+  analysisJson: text("analysisJson"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const footageSegments = mysqlTable("footageSegments", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  projectId: int("projectId").notNull(),
+  footageId: int("footageId").notNull(),
+  sourceStartMs: int("sourceStartMs").notNull(),
+  sourceEndMs: int("sourceEndMs").notNull(),
+  durationMs: int("durationMs").notNull(),
+  subject: varchar("subject", { length: 128 }),
+  action: varchar("action", { length: 128 }),
+  camera: varchar("camera", { length: 128 }),
+  shotType: varchar("shotType", { length: 64 }),
+  mood: varchar("mood", { length: 96 }),
+  environment: varchar("environment", { length: 128 }),
+  qualityScore: int("qualityScore").default(0).notNull(),
+  analysisJson: text("analysisJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const voiceoverAssets = mysqlTable("voiceoverAssets", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  projectId: int("projectId").notNull(),
+  label: varchar("label", { length: 255 }).notNull(),
+  source: mysqlEnum("source", ["recorded", "uploaded", "tts"]).notNull(),
+  storageKey: varchar("storageKey", { length: 512 }).notNull(),
+  storageUrl: text("storageUrl").notNull(),
+  durationMs: int("durationMs").notNull(),
+  language: varchar("language", { length: 16 }),
+  transcript: text("transcript"),
+  transcriptJson: text("transcriptJson"),
+  status: mysqlEnum("status", ["uploaded", "transcribed", "failed"])
+    .default("uploaded")
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const reelBatches = mysqlTable("reelBatches", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  projectId: int("projectId").notNull(),
+  voiceoverId: int("voiceoverId"),
+  label: varchar("label", { length: 160 }).notNull(),
+  requestedCount: int("requestedCount").notNull(),
+  acceptedCount: int("acceptedCount").default(0).notNull(),
+  status: mysqlEnum("status", ["draft", "planning", "review", "queued", "rendering", "complete", "failed"])
+    .default("draft")
+    .notNull(),
+  uniquenessThreshold: int("uniquenessThreshold").default(65).notNull(),
+  configurationJson: text("configurationJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const batchEditPlans = mysqlTable("batchEditPlans", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  projectId: int("projectId").notNull(),
+  batchId: int("batchId").notNull(),
+  sequenceNumber: int("sequenceNumber").notNull(),
+  status: mysqlEnum("status", ["candidate", "approved", "rejected", "queued", "rendering", "complete", "failed"])
+    .default("candidate")
+    .notNull(),
+  editPlanJson: text("editPlanJson").notNull(),
+  segmentSignature: varchar("segmentSignature", { length: 512 }).notNull(),
+  openingSignature: varchar("openingSignature", { length: 256 }).notNull(),
+  similarityScore: int("similarityScore").default(0).notNull(),
+  qualityScore: int("qualityScore").default(0).notNull(),
+  rejectReason: text("rejectReason"),
+  renderJobId: int("renderJobId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
 export type ReelsProject = typeof reelsProjects.$inferSelect;
 export type InsertReelsProject = typeof reelsProjects.$inferInsert;
 export type RenderJob = typeof renderJobs.$inferSelect;
 export type InsertRenderJob = typeof renderJobs.$inferInsert;
+export type RenderWorker = typeof renderWorkers.$inferSelect;
+export type InsertRenderWorker = typeof renderWorkers.$inferInsert;
+export type FootageAsset = typeof footageAssets.$inferSelect;
+export type InsertFootageAsset = typeof footageAssets.$inferInsert;
+export type FootageSegment = typeof footageSegments.$inferSelect;
+export type InsertFootageSegment = typeof footageSegments.$inferInsert;
+export type VoiceoverAsset = typeof voiceoverAssets.$inferSelect;
+export type InsertVoiceoverAsset = typeof voiceoverAssets.$inferInsert;
+export type ReelBatch = typeof reelBatches.$inferSelect;
+export type InsertReelBatch = typeof reelBatches.$inferInsert;
+export type BatchEditPlan = typeof batchEditPlans.$inferSelect;
+export type InsertBatchEditPlan = typeof batchEditPlans.$inferInsert;

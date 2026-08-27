@@ -1,10 +1,18 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertRenderJob,
   InsertReelsProject,
   InsertUser,
+  InsertRenderWorker,
+  InsertReelBatch,
+  InsertFootageAsset,
+  InsertVoiceoverAsset,
+  footageAssets,
+  reelBatches,
   renderJobs,
+  renderWorkers,
+  voiceoverAssets,
   reelsProjects,
   users,
 } from "../drizzle/schema";
@@ -145,4 +153,138 @@ export async function listProjectRenderJobs(projectId: number, userId: number) {
   return db.select().from(renderJobs)
     .where(eq(renderJobs.projectId, projectId))
     .orderBy(desc(renderJobs.createdAt));
+}
+
+export async function upsertRenderWorker(worker: InsertRenderWorker) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  await db.insert(renderWorkers).values(worker).onDuplicateKeyUpdate({
+    set: {
+      label: worker.label,
+      version: worker.version,
+      capabilitiesJson: worker.capabilitiesJson,
+      lastSeenAt: new Date(),
+    },
+  });
+  return getRenderWorker(worker.workerId);
+}
+
+export async function getRenderWorker(workerId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(renderWorkers).where(eq(renderWorkers.workerId, workerId)).limit(1);
+  return rows[0];
+}
+
+export async function getLatestRenderWorker() {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(renderWorkers).orderBy(desc(renderWorkers.lastSeenAt)).limit(1);
+  return rows[0];
+}
+
+export async function claimNextRenderJob(workerId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const rows = await db.select({ job: renderJobs, project: reelsProjects })
+    .from(renderJobs)
+    .innerJoin(reelsProjects, eq(renderJobs.projectId, reelsProjects.id))
+    .where(eq(renderJobs.status, "queued"))
+    .orderBy(renderJobs.createdAt)
+    .limit(1);
+  const candidate = rows[0];
+  if (!candidate) return undefined;
+
+  const updateResult = await db.update(renderJobs).set({
+    status: "rendering",
+    progress: 3,
+    stage: "Preparing composition",
+    workerId,
+    claimedAt: new Date(),
+  }).where(and(eq(renderJobs.id, candidate.job.id), eq(renderJobs.status, "queued")));
+  if (!Number(updateResult[0].affectedRows)) return undefined;
+  await db.update(reelsProjects).set({ status: "rendering", updatedAt: new Date() }).where(eq(reelsProjects.id, candidate.project.id));
+  return candidate;
+}
+
+export async function updateRenderProgress(jobId: number, workerId: string, progress: number, stage: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  await db.update(renderJobs).set({ progress, stage }).where(and(eq(renderJobs.id, jobId), eq(renderJobs.workerId, workerId), eq(renderJobs.status, "rendering")));
+}
+
+export async function getRenderJobForWorker(jobId: number, workerId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(renderJobs)
+    .where(and(eq(renderJobs.id, jobId), eq(renderJobs.workerId, workerId), eq(renderJobs.status, "rendering")))
+    .limit(1);
+  return rows[0];
+}
+
+export async function completeRenderJob(jobId: number, workerId: string, outputKey: string, outputUrl: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const jobs = await db.select().from(renderJobs).where(and(eq(renderJobs.id, jobId), eq(renderJobs.workerId, workerId))).limit(1);
+  const job = jobs[0];
+  if (!job) return false;
+  await db.update(renderJobs).set({ status: "complete", progress: 100, stage: "MP4 ready", outputKey, outputUrl, completedAt: new Date() }).where(eq(renderJobs.id, jobId));
+  await db.update(reelsProjects).set({ status: "complete", updatedAt: new Date() }).where(eq(reelsProjects.id, job.projectId));
+  return true;
+}
+
+export async function failRenderJob(jobId: number, workerId: string, errorMessage: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const jobs = await db.select().from(renderJobs).where(and(eq(renderJobs.id, jobId), eq(renderJobs.workerId, workerId))).limit(1);
+  const job = jobs[0];
+  if (!job) return false;
+  await db.update(renderJobs).set({ status: "failed", stage: "Render failed", errorMessage, completedAt: new Date() }).where(eq(renderJobs.id, jobId));
+  await db.update(reelsProjects).set({ status: "failed", updatedAt: new Date() }).where(eq(reelsProjects.id, job.projectId));
+  return true;
+}
+
+export async function createReelBatch(batch: InsertReelBatch) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(reelBatches).values(batch);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function listReelBatches(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(reelBatches)
+    .where(and(eq(reelBatches.projectId, projectId), eq(reelBatches.userId, userId)))
+    .orderBy(desc(reelBatches.createdAt));
+}
+
+export async function createFootageAsset(asset: InsertFootageAsset) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(footageAssets).values(asset);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function listFootageAssets(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(footageAssets)
+    .where(and(eq(footageAssets.projectId, projectId), eq(footageAssets.userId, userId)))
+    .orderBy(desc(footageAssets.createdAt));
+}
+
+export async function createVoiceoverAsset(asset: InsertVoiceoverAsset) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(voiceoverAssets).values(asset);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function listVoiceoverAssets(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(voiceoverAssets)
+    .where(and(eq(voiceoverAssets.projectId, projectId), eq(voiceoverAssets.userId, userId)))
+    .orderBy(desc(voiceoverAssets.createdAt));
 }

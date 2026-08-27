@@ -24,7 +24,7 @@ import {
   Sparkles,
   WandSparkles,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 const previewImage = "/manus-storage/wildlife-reel-preview_0d6bfe4d.jpg";
@@ -71,9 +71,9 @@ function SegmentTrack({ plan, selectedId, onSelect }: { plan: EditPlan; selected
   );
 }
 
-function SourceCard({ label, detail, active = false }: { label: string; detail: string; active?: boolean }) {
+function SourceCard({ label, detail, active = false, onClick }: { label: string; detail: string; active?: boolean; onClick?: () => void }) {
   return (
-    <button className={`group flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-all duration-200 ${active ? "border-emerald-300/40 bg-emerald-300/[.08]" : "border-white/7 bg-white/[.025] hover:border-white/15 hover:bg-white/[.05]"}`}>
+    <button onClick={onClick} className={`group flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-all duration-200 ${active ? "border-emerald-300/40 bg-emerald-300/[.08]" : "border-white/7 bg-white/[.025] hover:border-white/15 hover:bg-white/[.05]"}`}>
       <div className="relative h-11 w-9 shrink-0 overflow-hidden rounded-md bg-slate-800">
         <img src={previewImage} alt="ภาพตัวอย่างช็อตสัตว์" className="h-full w-full object-cover opacity-80" />
         {active && <span className="absolute inset-0 grid place-items-center bg-emerald-400/20"><Play className="h-3 w-3 fill-white text-white" /></span>}
@@ -98,15 +98,38 @@ export default function Home() {
   const [validationMessage, setValidationMessage] = useState("พร้อมอนุมัติสำหรับการเรนเดอร์");
   const [projectId, setProjectId] = useState<number | null>(null);
   const [queued, setQueued] = useState(false);
+  const [uniquenessThreshold, setUniquenessThreshold] = useState(65);
+  const [isUploadingFootage, setIsUploadingFootage] = useState(false);
+  const [isUploadingVoiceover, setIsUploadingVoiceover] = useState(false);
+  const footageInputRef = useRef<HTMLInputElement>(null);
+  const voiceoverInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
   const projectList = trpc.reels.list.useQuery(undefined, { enabled: isAuthenticated });
+  const rendererStatus = trpc.renderer.status.useQuery(undefined, { enabled: isAuthenticated, refetchInterval: 10_000 });
   const renderJobs = trpc.reels.renderJobs.useQuery(
     { id: projectId ?? 0 },
     { enabled: isAuthenticated && projectId !== null, refetchInterval: 4000 },
   );
+  const footageList = trpc.reels.footage.useQuery(
+    { id: projectId ?? 0 },
+    { enabled: isAuthenticated && projectId !== null },
+  );
+  const voiceoverList = trpc.reels.voiceovers.useQuery(
+    { id: projectId ?? 0 },
+    { enabled: isAuthenticated && projectId !== null },
+  );
+  const batchList = trpc.reels.batches.useQuery(
+    { id: projectId ?? 0 },
+    { enabled: isAuthenticated && projectId !== null },
+  );
   const createProject = trpc.reels.create.useMutation();
   const updateEditPlan = trpc.reels.updateEditPlan.useMutation();
   const queueRender = trpc.reels.queueRender.useMutation();
+  const createBatch = trpc.reels.createBatch.useMutation();
+  const prepareFootageUpload = trpc.reels.prepareFootageUpload.useMutation();
+  const registerFootage = trpc.reels.registerFootage.useMutation();
+  const prepareVoiceoverUpload = trpc.reels.prepareVoiceoverUpload.useMutation();
+  const registerVoiceover = trpc.reels.registerVoiceover.useMutation();
 
   useEffect(() => {
     const storedProject = projectList.data?.[0];
@@ -155,6 +178,124 @@ export default function Home() {
     setQueued(false);
     setValidationMessage("แผนใหม่พร้อมแก้ไขและบันทึก");
     toast.success("สร้างพื้นที่สำหรับแบตช์ใหม่แล้ว");
+  }
+
+  function createProductionBatch(requestedCount: number) {
+    if (!projectId) {
+      toast.error("บันทึกโปรเจกต์และ EDL ก่อนเริ่ม batch production");
+      return;
+    }
+    createBatch.mutate({ projectId, requestedCount, uniquenessThreshold }, {
+      onSuccess: () => {
+        utils.reels.batches.invalidate({ id: projectId });
+        toast.success(`สร้างแผนผลิต ${requestedCount} คลิปแล้ว`, {
+          description: "ขั้นถัดไปคือสร้าง candidate EDL จาก footage library และตรวจความซ้ำ",
+        });
+      },
+      onError: (error) => toast.error("สร้าง batch ไม่สำเร็จ", { description: error.message }),
+    });
+  }
+
+  async function readVideoMetadata(file: File) {
+    return new Promise<{ durationMs: number; width: number; height: number }>((resolve, reject) => {
+      const preview = document.createElement("video");
+      const objectUrl = URL.createObjectURL(file);
+      preview.preload = "metadata";
+      preview.onloadedmetadata = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ durationMs: Math.round(preview.duration * 1000), width: preview.videoWidth, height: preview.videoHeight });
+      };
+      preview.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error("ไม่สามารถอ่าน metadata ของวิดีโอได้")); };
+      preview.src = objectUrl;
+    });
+  }
+
+  async function handleFootageSelection(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    if (!isAuthenticated) { toast.message("เข้าสู่ระบบก่อนอัปโหลด footage"); return; }
+    setIsUploadingFootage(true);
+    try {
+      const activeProjectId = projectId ?? await persistPlan(plan);
+      for (const file of files) {
+        if (!file.type.startsWith("video/")) throw new Error(`${file.name} ไม่ใช่ไฟล์วิดีโอ`);
+        const metadata = await readVideoMetadata(file);
+        const target = await prepareFootageUpload.mutateAsync({ projectId: activeProjectId, filename: file.name, mimeType: file.type || "video/mp4" });
+        const uploaded = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "video/mp4" }, body: file });
+        if (!uploaded.ok) throw new Error(`อัปโหลด ${file.name} ไม่สำเร็จ`);
+        await registerFootage.mutateAsync({ projectId: activeProjectId, filename: file.name, storageKey: target.key, storageUrl: target.storageUrl, ...metadata });
+      }
+      await utils.reels.footage.invalidate({ id: activeProjectId });
+      await utils.reels.list.invalidate();
+      toast.success(`เพิ่ม footage ${files.length} ไฟล์ลง library แล้ว`, { description: "ขั้นถัดไปคือให้ AI วิเคราะห์และแตกเป็น usable segments" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "อัปโหลด footage ไม่สำเร็จ");
+    } finally {
+      setIsUploadingFootage(false);
+    }
+  }
+
+  async function readAudioMetadata(file: File) {
+    return new Promise<number>((resolve, reject) => {
+      const preview = document.createElement("audio");
+      const objectUrl = URL.createObjectURL(file);
+      preview.preload = "metadata";
+      preview.onloadedmetadata = () => { URL.revokeObjectURL(objectUrl); resolve(Math.round(preview.duration * 1000)); };
+      preview.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error("ไม่สามารถอ่าน metadata ของเสียงได้")); };
+      preview.src = objectUrl;
+    });
+  }
+
+  async function handleVoiceoverSelection(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!isAuthenticated) { toast.message("เข้าสู่ระบบก่อนอัปโหลดเสียงพาก"); return; }
+    setIsUploadingVoiceover(true);
+    try {
+      if (!file.type.startsWith("audio/")) throw new Error(`${file.name} ไม่ใช่ไฟล์เสียง`);
+      const activeProjectId = projectId ?? await persistPlan(plan);
+      const durationMs = await readAudioMetadata(file);
+      const target = await prepareVoiceoverUpload.mutateAsync({ projectId: activeProjectId, filename: file.name, mimeType: file.type || "audio/mpeg" });
+      const uploaded = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "audio/mpeg" }, body: file });
+      if (!uploaded.ok) throw new Error(`อัปโหลด ${file.name} ไม่สำเร็จ`);
+      const created = await registerVoiceover.mutateAsync({ projectId: activeProjectId, label: file.name, source: "uploaded", storageKey: target.key, storageUrl: target.storageUrl, durationMs });
+      const nextPlan: EditPlan = { ...plan, voiceover: { ...plan.voiceover, assetId: String(created.id), assetName: file.name, durationMs, url: target.storageUrl } };
+      setPlan(nextPlan);
+      setEdlText(serializeEditPlan(nextPlan));
+      setValidationMessage("เชื่อมเสียงพากจริงแล้ว · ปรับ story beats ให้ตรงกับความยาวใหม่ก่อนเรนเดอร์");
+      await utils.reels.voiceovers.invalidate({ id: activeProjectId });
+      toast.success("อัปโหลดและตั้งเสียงพากเป็น master audio แล้ว");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "อัปโหลดเสียงพากไม่สำเร็จ");
+    } finally {
+      setIsUploadingVoiceover(false);
+    }
+  }
+
+  function assignFootageToSelectedShot(asset: { id: number; filename: string; storageUrl: string; durationMs: number }) {
+    if (selectedSegment.kind !== "shot") {
+      toast.message("เลือก shot ใน Timeline ก่อน แล้วจึงเลือก footage ที่ต้องการใช้");
+      return;
+    }
+    const nextPlan: EditPlan = {
+      ...plan,
+      segments: plan.segments.map((segment) => segment.id === selectedSegment.id ? {
+        ...segment,
+        source: {
+          assetId: String(asset.id),
+          label: asset.filename,
+          inMs: 0,
+          outMs: Math.min(asset.durationMs, segment.durationMs),
+          url: asset.storageUrl,
+        },
+      } : segment),
+    };
+    setPlan(nextPlan);
+    setEdlText(serializeEditPlan(nextPlan));
+    setValidationMessage("ผูก footage จริงกับ shot แล้ว · บันทึก EDL เพื่อใช้เรนเดอร์");
+    toast.success(`ใช้ ${asset.filename} สำหรับช็อตที่เลือกแล้ว`);
   }
 
   function nudgeSelectedSegment(deltaMs: number) {
@@ -311,9 +452,9 @@ export default function Home() {
             <div className="grid gap-5 xl:grid-cols-[245px_minmax(420px,1fr)_300px]">
               <section className="space-y-4 xl:order-1">
                 <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4 shadow-2xl shadow-black/10">
-                  <div className="flex items-center justify-between"><div><p className="text-sm font-semibold">แหล่งวิดีโอ</p><p className="mt-1 text-[11px] text-slate-500">3 ช็อตที่เลือกจาก AI Analyzer</p></div><button className="grid h-7 w-7 place-items-center rounded-lg border border-white/10 text-emerald-300 hover:bg-white/[.05]"><FolderPlus className="h-3.5 w-3.5" /></button></div>
-                  <div className="mt-4 space-y-2"><SourceCard active label="Establishing / golden hour" detail="shot_01.mp4 · 06.2s" /><SourceCard label="Detail / slow movement" detail="shot_02.mp4 · 07.8s" /><SourceCard label="Closing / eye contact" detail="shot_03.mp4 · 12.2s" /></div>
-                  <div className="mt-4 border-t border-white/8 pt-4"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-violet-400/15 text-violet-300"><AudioLines className="h-3.5 w-3.5" /></span><span><span className="block text-xs font-medium">narration_master.wav</span><span className="font-mono-ui text-[10px] text-slate-500">00:28 · voiceover</span></span></div><div className="mt-3 flex h-5 items-center gap-px overflow-hidden opacity-55">{Array.from({ length: 34 }).map((_, index) => <span key={index} style={{ height: `${20 + ((index * 17) % 75)}%` }} className="w-1 rounded-full bg-violet-300" />)}</div></div>
+                  <div className="flex items-center justify-between"><div><p className="text-sm font-semibold">แหล่งวิดีโอ</p><p className="mt-1 text-[11px] text-slate-500">{footageList.data?.length ? `${footageList.data.length} ไฟล์จาก footage library` : "เพิ่ม footage จริงเพื่อเริ่มวิเคราะห์"}</p></div><button onClick={() => footageInputRef.current?.click()} disabled={isUploadingFootage} className="grid h-7 w-7 place-items-center rounded-lg border border-white/10 text-emerald-300 hover:bg-white/[.05] disabled:opacity-50">{isUploadingFootage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}</button><input ref={footageInputRef} onChange={handleFootageSelection} type="file" accept="video/*" multiple className="hidden" /></div>
+                  <div className="mt-4 space-y-2">{footageList.data?.length ? footageList.data.slice(0, 4).map((asset, index) => <SourceCard key={asset.id} onClick={() => assignFootageToSelectedShot(asset)} active={index === 0} label={asset.filename} detail={`${(asset.durationMs / 1000).toFixed(1)}s · ${asset.status}`} />) : <><SourceCard active label="Establishing / golden hour" detail="ตัวอย่าง EDL · 06.2s" /><SourceCard label="Detail / slow movement" detail="ตัวอย่าง EDL · 07.8s" /><SourceCard label="Closing / eye contact" detail="ตัวอย่าง EDL · 12.2s" /></>}</div>
+                  <div className="mt-4 border-t border-white/8 pt-4"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-violet-400/15 text-violet-300"><AudioLines className="h-3.5 w-3.5" /></span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium">{voiceoverList.data?.[0]?.label || plan.voiceover.assetName}</span><span className="font-mono-ui text-[10px] text-slate-500">{formatTime(voiceoverList.data?.[0]?.durationMs || plan.voiceover.durationMs)} · master voiceover</span></span><button onClick={() => voiceoverInputRef.current?.click()} disabled={isUploadingVoiceover} className="font-mono-ui text-[9px] text-violet-300 hover:text-violet-200 disabled:opacity-50">{isUploadingVoiceover ? "UPLOADING" : "UPLOAD"}</button><input ref={voiceoverInputRef} onChange={handleVoiceoverSelection} type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4" className="hidden" /></div><div className="mt-3 flex h-5 items-center gap-px overflow-hidden opacity-55">{Array.from({ length: 34 }).map((_, index) => <span key={index} style={{ height: `${20 + ((index * 17) % 75)}%` }} className="w-1 rounded-full bg-violet-300" />)}</div></div>
                 </div>
 
                 <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4"><p className="font-mono-ui text-[10px] tracking-[.13em] text-slate-500">OUTPUT PRESET</p><div className="mt-3 flex items-center justify-between"><span className="text-sm font-semibold">MP4 แนวตั้ง 9:16</span><CircleCheckBig className="h-4 w-4 text-emerald-300" /></div><p className="mt-1 font-mono-ui text-[10px] text-slate-500">1080 × 1920 · H.264 · 30 FPS</p></div>
@@ -342,7 +483,9 @@ export default function Home() {
               <section className="space-y-5 xl:order-3">
                 <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4 shadow-xl shadow-black/10"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Edit Decision List</p><p className="mt-1 text-[11px] text-slate-500">แก้ไข JSON ได้โดยตรง</p></div><FileJson className="h-4 w-4 text-emerald-300" /></div><textarea value={edlText} onChange={(event) => { setEdlText(event.target.value); setValidationMessage("มีการแก้ไขที่ยังไม่ได้ตรวจสอบ"); }} spellCheck={false} className="font-mono-ui mt-4 h-64 w-full resize-y rounded-xl border border-white/8 bg-[#090c12] p-3 text-[10px] leading-5 text-slate-300 outline-none transition placeholder:text-slate-600 focus:border-emerald-300/45 focus:ring-1 focus:ring-emerald-300/20" /><div className="mt-3 flex items-start gap-2"><span className={`mt-0.5 ${validationMessage.includes("พร้อม") ? "text-emerald-300" : "text-amber-300"}`}>{validationMessage.includes("พร้อม") ? <Check className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}</span><p className="text-[11px] leading-4 text-slate-400">{validationMessage}</p></div><Button onClick={validateAndApply} variant="outline" className="mt-4 h-9 w-full border-white/10 bg-white/[.025] text-xs text-slate-200 hover:bg-white/[.07] hover:text-white">ตรวจสอบและอัปเดต Timeline</Button></div>
 
-                <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4"><p className="text-sm font-semibold">การประมวลผล</p><div className="mt-4 space-y-3"><label className="block"><span className="mb-1.5 block font-mono-ui text-[10px] tracking-[.12em] text-slate-500">AI ANALYZER</span><select value={provider} onChange={(event) => setProvider(event.target.value as keyof typeof providerLabels)} className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-[#0b0e14] px-3 text-xs text-slate-100 outline-none focus:border-emerald-300/45"><option value="gemini">Gemini · วิเคราะห์ภาพและโครงเรื่อง</option><option value="claude">Claude · วางลำดับการเล่าเรื่อง</option><option value="gpt">GPT · สร้างคำบรรยายและ EDL</option></select></label><label className="block"><span className="mb-1.5 block font-mono-ui text-[10px] tracking-[.12em] text-slate-500">COMPOSITION ENGINE</span><select value={compositionMode} onChange={(event) => setCompositionMode(event.target.value as keyof typeof compositionLabels)} className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-[#0b0e14] px-3 text-xs text-slate-100 outline-none focus:border-emerald-300/45"><option value="remotion">Remotion · sequence และ render หลัก</option><option value="hyperframes">HyperFrames · kinetic typography</option></select></label></div><div className="mt-4 rounded-lg border border-dashed border-white/10 bg-white/[.018] p-3"><p className="text-[11px] font-medium text-slate-300">{compositionMode === "remotion" ? "Remotion + FFmpeg" : "HyperFrames fallback"}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{compositionMode === "remotion" ? "จัดลำดับ ตัดต่อ และ encode MP4 ตาม EDL ที่อนุมัติ" : "ใช้เมื่อ title card และ motion graphic ต้องอาศัย HTML/CSS/GSAP"}</p></div></div>
+                <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4"><p className="text-sm font-semibold">การประมวลผล</p><div className="mt-4 space-y-3"><label className="block"><span className="mb-1.5 block font-mono-ui text-[10px] tracking-[.12em] text-slate-500">AI ANALYZER</span><select value={provider} onChange={(event) => setProvider(event.target.value as keyof typeof providerLabels)} className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-[#0b0e14] px-3 text-xs text-slate-100 outline-none focus:border-emerald-300/45"><option value="gemini">Gemini · วิเคราะห์ภาพและโครงเรื่อง</option><option value="claude">Claude · วางลำดับการเล่าเรื่อง</option><option value="gpt">GPT · สร้างคำบรรยายและ EDL</option></select></label><label className="block"><span className="mb-1.5 block font-mono-ui text-[10px] tracking-[.12em] text-slate-500">COMPOSITION ENGINE</span><select value={compositionMode} onChange={(event) => setCompositionMode(event.target.value as keyof typeof compositionLabels)} className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-[#0b0e14] px-3 text-xs text-slate-100 outline-none focus:border-emerald-300/45"><option value="remotion">Remotion · sequence และ render หลัก</option><option value="hyperframes">HyperFrames · kinetic typography</option></select></label></div><div className="mt-4 rounded-lg border border-dashed border-white/10 bg-white/[.018] p-3"><p className="text-[11px] font-medium text-slate-300">{compositionMode === "remotion" ? "Remotion + FFmpeg" : "HyperFrames fallback"}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{compositionMode === "remotion" ? "จัดลำดับ ตัดต่อ และ encode MP4 ตาม EDL ที่อนุมัติ" : "ใช้เมื่อ title card และ motion graphic ต้องอาศัย HTML/CSS/GSAP"}</p></div><div className={`mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 ${rendererStatus.data?.online ? "border-emerald-300/15 bg-emerald-300/[.06]" : "border-white/8 bg-white/[.025]"}`}><span className={`h-1.5 w-1.5 rounded-full ${rendererStatus.data?.online ? "bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,.8)]" : "bg-slate-600"}`} /><span className="min-w-0 flex-1 truncate font-mono-ui text-[10px] text-slate-400">{rendererStatus.data?.online ? `WORKER ONLINE · ${rendererStatus.data.label}` : "WORKER OFFLINE · รอเครื่องรับงาน"}</span></div></div>
+
+                <div className="rounded-2xl border border-white/9 bg-[#121721]/90 p-4"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Batch Production</p><p className="mt-0.5 text-[10px] leading-4 text-slate-500">เริ่ม 10 คลิปเพื่อทดสอบคุณภาพ แล้วขยายอย่างควบคุมได้</p></div><span className="rounded bg-emerald-300/10 px-2 py-1 font-mono-ui text-[9px] tracking-[.1em] text-emerald-200">REAL FOOTAGE</span></div><div className="mt-4 grid grid-cols-3 gap-2">{[10, 50, 100].map((count) => <Button key={count} onClick={() => createProductionBatch(count)} disabled={createBatch.isPending || !projectId} variant="outline" className={`h-10 border-white/10 bg-white/[.025] text-xs text-slate-300 hover:bg-white/[.07] hover:text-white ${count === 10 ? "border-emerald-300/25 text-emerald-100" : ""}`}>{count === 10 ? "Pilot 10" : `${count} คลิป`}</Button>)}</div><div className="mt-4"><div className="flex justify-between font-mono-ui text-[9px] tracking-[.08em] text-slate-500"><span>UNIQUENESS THRESHOLD</span><span className="text-emerald-200">{uniquenessThreshold}%</span></div><input type="range" min="10" max="95" value={uniquenessThreshold} onChange={(event) => setUniquenessThreshold(Number(event.target.value))} className="mt-2 h-1 w-full cursor-pointer accent-emerald-300" /><p className="mt-1 text-[10px] leading-4 text-slate-500">ระบบจะคัดทิ้ง candidate ที่ซ้ำกับคลิปก่อนหน้าเกินระดับนี้ โดยดู opening, segments, pacing และ narration</p></div>{batchList.data?.length ? <div className="mt-3 space-y-1.5 border-t border-white/8 pt-3">{batchList.data.slice(0, 3).map((batch) => <div key={batch.id} className="flex items-center justify-between text-[10px]"><span className="text-slate-300">{batch.label}</span><span className="font-mono-ui text-slate-500">{batch.acceptedCount}/{batch.requestedCount} · {batch.status}</span></div>)}</div> : <p className="mt-3 border-t border-white/8 pt-3 text-[10px] leading-4 text-slate-500">ยังไม่มี batch · เก็บ metadata ของ footage และผูกกับเสียงพากก่อนสร้าง candidate EDL</p>}</div>
 
                 <div id="render-status" className={`rounded-2xl border p-4 ${renderState === "failed" ? "border-rose-300/20 bg-rose-300/[.055]" : renderState === "complete" ? "border-emerald-300/20 bg-emerald-300/[.055]" : renderState ? "border-amber-300/20 bg-amber-300/[.055]" : "border-emerald-300/15 bg-emerald-300/[.04]"}`}><div className="flex items-center gap-2"><span className={`grid h-7 w-7 place-items-center rounded-full ${renderState === "failed" ? "bg-rose-300/15 text-rose-200" : renderState === "complete" ? "bg-emerald-300/15 text-emerald-200" : renderState ? "bg-amber-300/15 text-amber-200" : "bg-emerald-300/15 text-emerald-200"}`}>{renderState === "queued" || renderState === "rendering" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : renderState === "failed" ? <AlertCircle className="h-3.5 w-3.5" /> : <CircleCheckBig className="h-3.5 w-3.5" />}</span><div><p className="text-xs font-semibold">{renderState === "complete" ? "MP4 พร้อมดาวน์โหลด" : renderState === "failed" ? "งานเรนเดอร์หยุดทำงาน" : renderState ? "อยู่ในคิวเรนเดอร์" : "พร้อมสร้าง MP4"}</p><p className="text-[10px] text-slate-500">{renderState === "complete" ? "ไฟล์ผลลัพธ์ถูกจัดเก็บและพร้อมส่งมอบ" : renderState === "failed" ? latestRender?.errorMessage || "ตรวจสอบ EDL หรือ renderer แล้วลองใหม่" : renderState ? latestRender?.stage || "รอ worker รับงานและประมวลผล" : "บันทึก EDL แล้วอนุมัติเมื่อพร้อม"}</p></div></div>{renderState === "queued" || renderState === "rendering" ? <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-amber-100/10"><div style={{ width: `${Math.max(6, renderProgress)}%` }} className="h-full rounded-full bg-amber-300 transition-[width] duration-300" /></div> : null}{renderState === "complete" && latestRender?.outputUrl ? <a href={latestRender.outputUrl} download className="mt-3 flex h-9 items-center justify-center rounded-lg bg-emerald-300 px-3 text-xs font-semibold text-[#0a1614] transition hover:bg-emerald-200">ดาวน์โหลด MP4</a> : null}</div>
               </section>

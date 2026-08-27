@@ -8,6 +8,7 @@ const sourceRangeSchema = z.object({
   label: z.string().min(1).max(120),
   inMs: z.number().int().min(0),
   outMs: z.number().int().positive(),
+  url: z.string().min(1).max(1024).optional(),
 }).refine((range) => range.outMs > range.inMs, {
   message: "Source out point must be after the in point.",
   path: ["outMs"],
@@ -63,6 +64,8 @@ export const editPlanSchema = z.object({
   durationMs: z.number().int().positive(),
   voiceover: z.object({
     assetName: z.string().min(1).max(255),
+    assetId: z.string().min(1).max(96).optional(),
+    url: z.string().min(1).max(1024).optional(),
     durationMs: z.number().int().positive(),
     transcript: z.string().max(5000),
   }),

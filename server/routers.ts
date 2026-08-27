@@ -2,6 +2,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
+import { rendererRouter } from "./routers/renderer";
 import { reelsRouter } from "./routers/reels";
 
 export const appRouter = router({
@@ -18,6 +19,7 @@ export const appRouter = router({
     }),
   }),
   reels: reelsRouter,
+  renderer: rendererRouter,
 });
 
 export type AppRouter = typeof appRouter;
