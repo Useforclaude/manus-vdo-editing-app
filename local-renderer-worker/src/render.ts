@@ -38,6 +38,7 @@ export async function renderRemotion(job: ClaimedJob, plan: EditPlan, onProgress
       inputProps: { plan },
       crf: 19,
       x264Preset: "medium",
+      concurrency: 1,
       onProgress: ({ progress, stitchStage }) => onProgress(Math.min(94, 14 + Math.round(progress * 80)), stitchStage === "encoding" ? "Encoding MP4" : stitchStage === "muxing" ? "Mixing audio" : "Rendering frames"),
     });
     await onProgress(95, "Optimizing MP4 for delivery");
