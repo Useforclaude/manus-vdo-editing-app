@@ -170,6 +170,21 @@ export const batchEditPlans = mysqlTable("batchEditPlans", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+export const aiProviderConfigs = mysqlTable("aiProviderConfigs", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  displayName: varchar("displayName", { length: 120 }).notNull(),
+  adapterType: mysqlEnum("adapterType", ["openai_compatible", "oauth", "local_bridge", "mcp"]).notNull(),
+  protocol: mysqlEnum("protocol", ["openai", "anthropic", "custom"]).default("openai").notNull(),
+  baseUrl: varchar("baseUrl", { length: 1024 }),
+  credentialCiphertext: text("credentialCiphertext"),
+  modelsJson: text("modelsJson").notNull(),
+  status: mysqlEnum("status", ["draft", "ready", "requires_oauth", "requires_bridge", "error"]).default("draft").notNull(),
+  lastError: text("lastError"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export type ReelsProject = typeof reelsProjects.$inferSelect;
 export type InsertReelsProject = typeof reelsProjects.$inferInsert;
 export type RenderJob = typeof renderJobs.$inferSelect;
@@ -186,3 +201,5 @@ export type ReelBatch = typeof reelBatches.$inferSelect;
 export type InsertReelBatch = typeof reelBatches.$inferInsert;
 export type BatchEditPlan = typeof batchEditPlans.$inferSelect;
 export type InsertBatchEditPlan = typeof batchEditPlans.$inferInsert;
+export type AiProviderConfig = typeof aiProviderConfigs.$inferSelect;
+export type InsertAiProviderConfig = typeof aiProviderConfigs.$inferInsert;

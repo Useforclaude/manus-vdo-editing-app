@@ -27,8 +27,8 @@ function jaccard(left: Iterable<string>, right: Iterable<string>) {
   return (intersection / union.size) * 100;
 }
 
-export function fingerprintPlan(plan: { durationMs: number; voiceover: { transcript: string }; segments: Array<{ source: { assetId: string } | null }> }): PlanFingerprint {
-  const segmentIds = plan.segments.flatMap((segment) => segment.source?.assetId ? [segment.source.assetId] : []);
+export function fingerprintPlan(plan: { durationMs: number; voiceover: { transcript: string }; segments: Array<{ source: { assetId: string; inMs?: number; outMs?: number } | null }> }): PlanFingerprint {
+  const segmentIds = plan.segments.flatMap((segment) => segment.source?.assetId ? [`${segment.source.assetId}:${segment.source.inMs ?? 0}-${segment.source.outMs ?? 0}`] : []);
   return {
     segmentIds,
     openingId: segmentIds[0] ?? null,

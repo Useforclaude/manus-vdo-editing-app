@@ -8,7 +8,13 @@ import {
   InsertReelBatch,
   InsertFootageAsset,
   InsertVoiceoverAsset,
+  InsertFootageSegment,
+  InsertAiProviderConfig,
+  InsertBatchEditPlan,
+  aiProviderConfigs,
+  batchEditPlans,
   footageAssets,
+  footageSegments,
   reelBatches,
   renderJobs,
   renderWorkers,
@@ -274,6 +280,23 @@ export async function listFootageAssets(projectId: number, userId: number) {
     .orderBy(desc(footageAssets.createdAt));
 }
 
+export async function getFootageAssetForUser(id: number, projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(footageAssets)
+    .where(and(eq(footageAssets.id, id), eq(footageAssets.projectId, projectId), eq(footageAssets.userId, userId)))
+    .limit(1);
+  return rows[0];
+}
+
+export async function saveFootageAnalysis(footageId: number, projectId: number, userId: number, analysisJson: string, segments: InsertFootageSegment[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  await db.delete(footageSegments).where(and(eq(footageSegments.footageId, footageId), eq(footageSegments.projectId, projectId), eq(footageSegments.userId, userId)));
+  await db.insert(footageSegments).values(segments);
+  await db.update(footageAssets).set({ status: "analyzed", analysisJson }).where(and(eq(footageAssets.id, footageId), eq(footageAssets.projectId, projectId), eq(footageAssets.userId, userId)));
+}
+
 export async function createVoiceoverAsset(asset: InsertVoiceoverAsset) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available.");
@@ -287,4 +310,97 @@ export async function listVoiceoverAssets(projectId: number, userId: number) {
   return db.select().from(voiceoverAssets)
     .where(and(eq(voiceoverAssets.projectId, projectId), eq(voiceoverAssets.userId, userId)))
     .orderBy(desc(voiceoverAssets.createdAt));
+}
+
+export async function listAiProviderConfigs(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({
+    id: aiProviderConfigs.id, userId: aiProviderConfigs.userId, displayName: aiProviderConfigs.displayName,
+    adapterType: aiProviderConfigs.adapterType, protocol: aiProviderConfigs.protocol, baseUrl: aiProviderConfigs.baseUrl,
+    modelsJson: aiProviderConfigs.modelsJson, status: aiProviderConfigs.status, lastError: aiProviderConfigs.lastError,
+    createdAt: aiProviderConfigs.createdAt, updatedAt: aiProviderConfigs.updatedAt,
+  }).from(aiProviderConfigs).where(eq(aiProviderConfigs.userId, userId)).orderBy(desc(aiProviderConfigs.updatedAt));
+}
+
+export async function createAiProviderConfig(config: InsertAiProviderConfig) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(aiProviderConfigs).values(config);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function getAiProviderConfigWithSecret(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(aiProviderConfigs).where(and(eq(aiProviderConfigs.id, id), eq(aiProviderConfigs.userId, userId))).limit(1);
+  return rows[0];
+}
+
+export async function updateAiProviderConfigStatus(id: number, userId: number, status: "draft" | "ready" | "requires_oauth" | "requires_bridge" | "error", lastError?: string | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  await db.update(aiProviderConfigs).set({ status, lastError: lastError ?? null, updatedAt: new Date() })
+    .where(and(eq(aiProviderConfigs.id, id), eq(aiProviderConfigs.userId, userId)));
+}
+
+export async function listAnalyzedFootageSegments(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({
+    id: footageSegments.id, footageId: footageSegments.footageId, sourceStartMs: footageSegments.sourceStartMs,
+    sourceEndMs: footageSegments.sourceEndMs, durationMs: footageSegments.durationMs, subject: footageSegments.subject,
+    action: footageSegments.action, camera: footageSegments.camera, shotType: footageSegments.shotType,
+    mood: footageSegments.mood, qualityScore: footageSegments.qualityScore, filename: footageAssets.filename,
+    storageUrl: footageAssets.storageUrl,
+  }).from(footageSegments).innerJoin(footageAssets, eq(footageSegments.footageId, footageAssets.id))
+    .where(and(eq(footageSegments.projectId, projectId), eq(footageSegments.userId, userId)))
+    .orderBy(desc(footageSegments.qualityScore), footageSegments.id);
+}
+
+export async function listExistingBatchPlans(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ editPlanJson: batchEditPlans.editPlanJson }).from(batchEditPlans)
+    .where(and(eq(batchEditPlans.projectId, projectId), eq(batchEditPlans.userId, userId)))
+    .orderBy(desc(batchEditPlans.createdAt));
+}
+
+export async function getReelBatchForUser(batchId: number, projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(reelBatches)
+    .where(and(eq(reelBatches.id, batchId), eq(reelBatches.projectId, projectId), eq(reelBatches.userId, userId)))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listBatchEditPlans(batchId: number, projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(batchEditPlans)
+    .where(and(eq(batchEditPlans.batchId, batchId), eq(batchEditPlans.projectId, projectId), eq(batchEditPlans.userId, userId)))
+    .orderBy(batchEditPlans.sequenceNumber);
+}
+
+export async function updateBatchEditPlan(candidateId: number, projectId: number, userId: number, editPlanJson: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.update(batchEditPlans).set({ editPlanJson, status: "approved" })
+    .where(and(eq(batchEditPlans.id, candidateId), eq(batchEditPlans.projectId, projectId), eq(batchEditPlans.userId, userId)));
+  return Number(result[0].affectedRows) > 0;
+}
+
+export async function createBatchEditPlans(plans: InsertBatchEditPlan[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  if (!plans.length) return;
+  await db.insert(batchEditPlans).values(plans);
+}
+
+export async function completeBatchPlanning(batchId: number, userId: number, acceptedCount: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  await db.update(reelBatches).set({ acceptedCount, status: "review", updatedAt: new Date() })
+    .where(and(eq(reelBatches.id, batchId), eq(reelBatches.userId, userId)));
 }

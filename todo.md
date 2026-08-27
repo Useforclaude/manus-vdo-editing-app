@@ -15,7 +15,7 @@
 - [x] Apply a polished Thai-first visual system with clear hierarchy, accessible contrast, and editing-focused interaction patterns.
 - [x] Add secure source-video and voiceover uploads backed by storage references.
 - [x] Implement a dedicated Remotion and FFmpeg local renderer with HMAC-signed completion that can populate the MP4 download.
-- [ ] Connect the selected AI-analysis provider to multimodal analysis and transcript-driven EDL generation.
+- [x] Connect the selected built-in AI-analysis provider to multimodal analysis and transcript-driven EDL generation.
 - [x] Add explicit project creation, selection, and switching for multiple batch projects.
 - [x] Add shot-level voiceover alignment fields to the EDL model and validation.
 - [x] Make the visual timeline support selecting segments and adjusting their timing directly.
@@ -25,8 +25,8 @@
 - [x] Add authenticated endpoints for worker registration, job claiming, progress reporting, and MP4 completion.
 - [x] Update the web app to show live renderer availability and detailed render stages.
 - [x] Add footage-library, analyzed-segment, voiceover, batch, and uniqueness-score data models for real-footage production.
-- [ ] Build secure ingestion and preprocessing workflow that derives selectable source ranges from uploaded footage.
-- [ ] Generate voiceover-aligned story beats and multiple candidate edit plans from footage metadata.
+- [x] Build secure ingestion and preprocessing workflow that derives selectable source ranges from uploaded footage.
+- [x] Generate voiceover-aligned story beats and multiple candidate edit plans from footage metadata.
 - [x] Add a uniqueness engine that rejects edit plans whose opening, selected segments, pacing, or narration are too similar.
 - [x] Add batch controls for 10-clip pilot runs and scale-ready queues up to 100 daily outputs.
 - [x] Add secure direct-to-storage upload and library registration for real footage files.
@@ -35,3 +35,17 @@
 - [ ] Verify a full local-worker flow that claims a job, renders a valid MP4, uploads it, and makes the download URL available in the app.
 - [ ] Add quality-control checkpoints for media validity, timing, captions, and duplicate detection before completed delivery.
 - [x] Run a local Remotion and FFmpeg smoke test that produces a 1080×1920 H.264 MP4 from a title-card EDL.
+- [ ] Verify the complete real-file footage upload, registration, and library-refresh flow in the browser.
+- [x] Add accessible drag-and-drop upload zones for footage and voiceover with per-file status, success, and failure states.
+- [x] Add a built-in multimodal AI analysis provider that turns uploaded footage into structured segment metadata.
+- [x] Add a provider adapter architecture for configured external AI APIs without exposing keys to the browser.
+- [x] Document the optional MCP adapter boundary and make clear that third-party MCP availability depends on a user-configured connector.
+- [x] Generate editable source-backed EDL candidates from approved footage analysis and voiceover timing.
+- [x] Add an AI Settings screen that explains each provider, shows connection readiness, and links credentials to secure server-side settings only when the user chooses to configure them.
+- [x] Add a custom OpenAI-compatible provider form with display name, base URL, optional API key/custom headers, and model identifiers.
+- [x] Implement an OAuth connection flow for a provider that explicitly supports it, without assuming that an existing paid chat subscription exposes an API.
+- [x] Add Thai UI and backend queries to list, open, and edit source-backed batch candidate EDLs in the workspace.
+- [x] Use voiceover duration and transcript beats to vary candidate pacing and caption timing, with unit tests for the planned timings.
+- [x] Add provider capability validation and a clear compatibility status for OpenRouter and other compatible gateways.
+- [ ] Commit and push the complete AI Reels Studio source code to https://github.com/Useforclaude/manus-vdo-editing-app.
+- [x] Document the compatibility boundary for OpenCode, 9router, ZCode, and custom MCP endpoints before adding a concrete adapter.
