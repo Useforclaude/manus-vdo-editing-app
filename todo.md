@@ -1,0 +1,22 @@
+# Project TODO
+
+- [x] Define batch-reel project, edit-plan, and render-job domain models with a 9:16 MP4 preset.
+- [x] Add database tables and protected backend procedures for projects, editable JSON EDLs, JSON-backed timeline segments, and render jobs.
+- [x] Build an elegant authenticated dashboard for creating and managing AI Reels projects.
+- [x] Provide configurable AI-analysis provider selection for each project.
+- [x] Create a validated shot-level JSON EDL editor that supports source ranges, voiceover timing, captions, and title-card instructions.
+- [x] Build an interactive visual timeline mapped to the editable EDL.
+- [x] Implement composition-mode selection for Remotion and alternate HyperFrames motion-graphics segments.
+- [ ] Provide approved-plan render status, processing stages, and completed MP4 download state.
+- [ ] Add resilient UX states for empty projects, validation errors, analysis pending, render queued, rendering, failed, and completed.
+- [x] Write and run Vitest coverage for edit-plan validation and project/render workflow behavior.
+- [x] Verify the responsive UI in desktop and mobile viewports.
+- [x] Localize the primary navigation, workflow controls, validation messages, and render states in Thai.
+- [x] Apply a polished Thai-first visual system with clear hierarchy, accessible contrast, and editing-focused interaction patterns.
+- [ ] Add secure source-video and voiceover uploads backed by storage references.
+- [ ] Connect a dedicated Remotion and FFmpeg renderer, then accept its signed completion callback to populate the MP4 download.
+- [ ] Connect the selected AI-analysis provider to multimodal analysis and transcript-driven EDL generation.
+- [x] Add explicit project creation, selection, and switching for multiple batch projects.
+- [x] Add shot-level voiceover alignment fields to the EDL model and validation.
+- [x] Make the visual timeline support selecting segments and adjusting their timing directly.
+- [ ] Add unit coverage for project and render-queue mutations.

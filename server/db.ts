@@ -1,6 +1,13 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import {
+  InsertRenderJob,
+  InsertReelsProject,
+  InsertUser,
+  renderJobs,
+  reelsProjects,
+  users,
+} from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +96,53 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function listReelsProjects(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(reelsProjects).where(eq(reelsProjects.userId, userId)).orderBy(desc(reelsProjects.updatedAt));
+}
+
+export async function getProjectForUser(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const results = await db.select().from(reelsProjects)
+    .where(eq(reelsProjects.id, projectId))
+    .limit(1);
+  const project = results[0];
+  return project?.userId === userId ? project : undefined;
+}
+
+export async function createReelsProject(project: InsertReelsProject) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(reelsProjects).values(project);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function updateReelsProject(
+  projectId: number,
+  userId: number,
+  values: Partial<Omit<InsertReelsProject, "id" | "userId" | "createdAt">>,
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const project = await getProjectForUser(projectId, userId);
+  if (!project) return undefined;
+  await db.update(reelsProjects).set({ ...values, updatedAt: new Date() }).where(eq(reelsProjects.id, projectId));
+  return getProjectForUser(projectId, userId);
+}
+
+export async function createRenderJob(job: InsertRenderJob) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available.");
+  const result = await db.insert(renderJobs).values(job);
+  return { id: Number(result[0].insertId) };
+}
+
+export async function listProjectRenderJobs(projectId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(renderJobs)
+    .where(eq(renderJobs.projectId, projectId))
+    .orderBy(desc(renderJobs.createdAt));
+}

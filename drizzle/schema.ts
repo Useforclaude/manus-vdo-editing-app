@@ -25,4 +25,47 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+export const reelsProjects = mysqlTable("reelsProjects", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  status: mysqlEnum("status", ["draft", "ready", "rendering", "complete", "failed"])
+    .default("draft")
+    .notNull(),
+  outputPreset: mysqlEnum("outputPreset", ["mp4_9_16"]).default("mp4_9_16").notNull(),
+  analysisProvider: mysqlEnum("analysisProvider", ["gemini", "claude", "gpt"])
+    .default("gemini")
+    .notNull(),
+  compositionMode: mysqlEnum("compositionMode", ["remotion", "hyperframes"])
+    .default("remotion")
+    .notNull(),
+  sourceCount: int("sourceCount").default(0).notNull(),
+  voiceoverName: varchar("voiceoverName", { length: 255 }),
+  voiceoverDurationMs: int("voiceoverDurationMs"),
+  edlJson: text("edlJson").notNull(),
+  timelineJson: text("timelineJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const renderJobs = mysqlTable("renderJobs", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  userId: int("userId").notNull(),
+  status: mysqlEnum("status", ["queued", "rendering", "complete", "failed"])
+    .default("queued")
+    .notNull(),
+  progress: int("progress").default(0).notNull(),
+  stage: varchar("stage", { length: 96 }).default("Queued for render").notNull(),
+  compositionMode: mysqlEnum("compositionMode", ["remotion", "hyperframes"]).notNull(),
+  outputKey: varchar("outputKey", { length: 512 }),
+  outputUrl: text("outputUrl"),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+});
+
+export type ReelsProject = typeof reelsProjects.$inferSelect;
+export type InsertReelsProject = typeof reelsProjects.$inferInsert;
+export type RenderJob = typeof renderJobs.$inferSelect;
+export type InsertRenderJob = typeof renderJobs.$inferInsert;
