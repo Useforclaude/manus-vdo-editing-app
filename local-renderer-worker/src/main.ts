@@ -53,7 +53,7 @@ async function processJob(job: ClaimedJob) {
     const plan = resolvePlanUrls(JSON.parse(job.edlJson) as EditPlan);
     if (plan.format !== "1080x1920" || plan.fps !== 30) throw new Error("This worker accepts only the 1080x1920, 30-fps preset.");
     const completedArtifact = job.compositionMode === "hyperframes"
-      ? await renderHyperFrames(job, (progress, stage) => reportProgress(job.id, progress, stage))
+      ? await renderHyperFrames(job, plan, (progress, stage) => reportProgress(job.id, progress, stage))
       : await renderRemotion(job, plan, (progress, stage) => reportProgress(job.id, progress, stage));
     artifact = completedArtifact;
     await access(completedArtifact.finalPath);

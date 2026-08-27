@@ -28,6 +28,7 @@ import {
   updateReelsProject,
 } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
+import { getHyperFramesLocalPlanError } from "../hyperframesPolicy";
 import {
   ANALYSIS_PROVIDERS,
   COMPOSITION_MODES,
@@ -156,12 +157,17 @@ export const reelsRouter = router({
     }
     const parsedPlan = editPlanSchema.safeParse(JSON.parse(project.edlJson));
     if (!parsedPlan.success) throw new TRPCError({ code: "BAD_REQUEST", message: "The stored EDL is invalid." });
-    const invalidShot = parsedPlan.data.segments.find((segment) => segment.kind === "shot" && !segment.source?.url?.startsWith("/manus-storage/"));
-    if (invalidShot) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: `Assign uploaded footage to ${invalidShot.id} before rendering.` });
-    }
-    if (!parsedPlan.data.voiceover.url?.startsWith("/manus-storage/")) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Assign an uploaded voiceover or TTS asset before rendering." });
+    if (project.compositionMode === "hyperframes") {
+      const policyError = getHyperFramesLocalPlanError(parsedPlan.data);
+      if (policyError) throw new TRPCError({ code: "BAD_REQUEST", message: policyError });
+    } else {
+      const invalidShot = parsedPlan.data.segments.find((segment) => segment.kind === "shot" && !segment.source?.url?.startsWith("/manus-storage/"));
+      if (invalidShot) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Assign uploaded footage to ${invalidShot.id} before rendering.` });
+      }
+      if (!parsedPlan.data.voiceover.url?.startsWith("/manus-storage/")) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Assign an uploaded voiceover or TTS asset before rendering." });
+      }
     }
 
     const job = await createRenderJob({

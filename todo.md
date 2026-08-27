@@ -49,3 +49,7 @@
 - [x] Add provider capability validation and a clear compatibility status for OpenRouter and other compatible gateways.
 - [x] Commit and push the complete AI Reels Studio source code to https://github.com/Useforclaude/manus-vdo-editing-app.
 - [x] Document the compatibility boundary for OpenCode, 9router, ZCode, and custom MCP endpoints before adding a concrete adapter.
+- [ ] Analyze the three user-supplied reference videos and create a source-backed 9:16 test edit plan with verified render output.
+- [x] Evaluate HyperFrames Cloud against the local Remotion and FFmpeg worker; select free local/self-hosted HyperFrames rather than paid managed cloud rendering.
+- [x] Decide not to add a HeyGen API key, Cloud preflight, submission, or job-status tracking because the approved renderer uses the free local HyperFrames path.
+- [x] Add a local HyperFrames motion-graphics renderer and Thai UI choice that clearly routes footage edits to the local worker and graphics-only edits to HyperFrames on the operator's machine.

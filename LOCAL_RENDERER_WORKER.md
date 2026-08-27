@@ -41,11 +41,13 @@ Before starting a worker on your own machine, set a new long random `RENDERER_WO
 5. FFmpeg remuxes the completed asset with `faststart`, so the delivered MP4 starts playing promptly on the web.
 6. The worker obtains a short-lived upload URL, uploads the MP4 directly to storage, and completes the job. The user can then download it from the app.
 
-## HyperFrames fallback
+## HyperFrames local motion graphics — free
 
-Set `HYPERFRAMES_PROJECT_DIR` to an absolute path of a reviewed HyperFrames project only if you want to process `hyperframes` jobs. The worker then runs the HyperFrames CLI from that directory. Keep HyperFrames for title cards, kinetic type, data graphics, and other HTML/CSS/GSAP-oriented clips; keep Remotion as the master timeline renderer.
+HyperFrames is included in this worker as an **open-source local renderer**. It does not need a HeyGen account, HeyGen API key, or any pay-as-you-go Cloud credit. For a `hyperframes` job, the worker builds a temporary reviewed HTML/CSS/GSAP motion-card project from the first HyperFrames title card in the EDL, runs its local checks, renders a portrait MP4, optimizes it with FFmpeg, uploads it, and cleans the temporary files.
 
-> The worker deliberately rejects a Remotion shot whose EDL has no `source.url`, or a job whose master voiceover has no storage URL. The workspace writes those URLs when a user uploads and assigns real footage and voiceover before a job is queued. A HyperFrames job also needs `HYPERFRAMES_PROJECT_DIR`.
+Use this path for kinetic title cards, lower thirds, infographics, and other graphics-only clips. A HyperFrames project must not contain source-footage `shot` segments. The app and worker reject such jobs so real footage, voiceover mixing, and EDL source ranges remain on the Remotion + FFmpeg path.
+
+> The worker deliberately rejects a Remotion shot whose EDL has no `source.url`, or a job whose master voiceover has no storage URL. The workspace writes those URLs when a user uploads and assigns real footage and voiceover before a job is queued. Before diagnosing a local HyperFrames issue, run `npm run check`, `npx hyperframes doctor`, and `npx hyperframes check` inside `local-renderer-worker`.
 
 ## Operational guidance
 
@@ -55,4 +57,4 @@ Run one worker first and set its rendering concurrency conservatively. Use a sec
 
 Remotion rendering can run locally, on your own servers, or in cloud environments. Its software is free for individuals and organizations of up to three people, including eligible commercial work; larger automation deployments may need a paid Company License. Cloud compute, storage, and bandwidth are separate from the license. See the current official [Remotion license FAQ](https://www.remotion.dev/docs/license/faq) before production use.
 
-HyperFrames supports local and self-hosted rendering. Its cloud rendering option is a hosted service and is separately billed by its provider. See the official [HyperFrames rendering guide](https://hyperframes.heygen.com/guides/rendering) for current details.
+HyperFrames is Apache-2.0 open-source software that supports local and self-hosted rendering. Its managed Cloud option is optional and separately billed, but this FrameFlow worker does **not** use it. See the official [HyperFrames repository](https://github.com/heygen-com/hyperframes) and [rendering guide](https://hyperframes.heygen.com/guides/rendering) for current details.
