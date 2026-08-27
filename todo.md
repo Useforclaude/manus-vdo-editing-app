@@ -47,5 +47,5 @@
 - [x] Add Thai UI and backend queries to list, open, and edit source-backed batch candidate EDLs in the workspace.
 - [x] Use voiceover duration and transcript beats to vary candidate pacing and caption timing, with unit tests for the planned timings.
 - [x] Add provider capability validation and a clear compatibility status for OpenRouter and other compatible gateways.
-- [ ] Commit and push the complete AI Reels Studio source code to https://github.com/Useforclaude/manus-vdo-editing-app.
+- [x] Commit and push the complete AI Reels Studio source code to https://github.com/Useforclaude/manus-vdo-editing-app.
 - [x] Document the compatibility boundary for OpenCode, 9router, ZCode, and custom MCP endpoints before adding a concrete adapter.
