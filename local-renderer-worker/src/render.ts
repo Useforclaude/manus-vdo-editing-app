@@ -11,6 +11,29 @@ import type { ClaimedJob, EditPlan } from "./types";
 const run = promisify(execFile);
 let bundleLocation: Promise<string> | null = null;
 
+function parseFrameRate(value: string | undefined) {
+  if (!value) return 0;
+  const [numerator = 0, denominator = 1] = value.split("/").map(Number);
+  return denominator ? numerator / denominator : 0;
+}
+
+export function assessRenderedMp4(probe: { format?: { format_name?: string; duration?: string }; streams?: Array<{ codec_type?: string; codec_name?: string; width?: number; height?: number; avg_frame_rate?: string }> }, expectedDurationMs: number, expectAudio: boolean) {
+  const video = probe.streams?.find((stream) => stream.codec_type === "video");
+  const audio = probe.streams?.find((stream) => stream.codec_type === "audio");
+  const durationMs = Number(probe.format?.duration || 0) * 1000;
+  if (!probe.format?.format_name?.includes("mp4")) throw new Error("QC failed: output container is not MP4.");
+  if (video?.codec_name !== "h264") throw new Error("QC failed: output video codec must be H.264.");
+  if (video.width !== 1080 || video.height !== 1920) throw new Error("QC failed: output dimensions must be 1080x1920.");
+  if (Math.abs(parseFrameRate(video.avg_frame_rate) - 30) > 0.02) throw new Error("QC failed: output frame rate must be 30 fps.");
+  if (Math.abs(durationMs - expectedDurationMs) > 250) throw new Error("QC failed: output duration differs from the EDL by more than 250 ms.");
+  if (expectAudio && !audio) throw new Error("QC failed: a voiceover-backed Remotion job produced no audio stream.");
+}
+
+export async function validateRenderedMp4(outputPath: string, expectedDurationMs: number, expectAudio: boolean) {
+  const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=format_name,duration:stream=codec_type,codec_name,width,height,avg_frame_rate", "-of", "json", outputPath]);
+  assessRenderedMp4(JSON.parse(stdout) as Parameters<typeof assessRenderedMp4>[0], expectedDurationMs, expectAudio);
+}
+
 async function getBundle() {
   bundleLocation ??= bundle({ entryPoint: path.resolve(import.meta.dirname, "remotion/index.ts") });
   return bundleLocation;

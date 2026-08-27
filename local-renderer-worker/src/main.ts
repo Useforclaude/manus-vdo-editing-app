@@ -2,7 +2,7 @@ import "dotenv/config";
 import { createHmac, randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { createControlPlaneClient, uploadMp4 } from "./api";
-import { renderHyperFrames, renderRemotion, validateRendererDependencies } from "./render";
+import { renderHyperFrames, renderRemotion, validateRenderedMp4, validateRendererDependencies } from "./render";
 import type { ClaimedJob, EditPlan } from "./types";
 
 const controlPlaneUrl = required("CONTROL_PLANE_URL").replace(/\/$/, "");
@@ -57,6 +57,8 @@ async function processJob(job: ClaimedJob) {
       : await renderRemotion(job, plan, (progress, stage) => reportProgress(job.id, progress, stage));
     artifact = completedArtifact;
     await access(completedArtifact.finalPath);
+    await reportProgress(job.id, 96, "Quality-checking MP4");
+    await validateRenderedMp4(completedArtifact.finalPath, plan.durationMs, job.compositionMode === "remotion" && Boolean(plan.voiceover.url));
     await reportProgress(job.id, 97, "Uploading MP4");
     const upload = await api.renderer.createOutputUpload.mutate({ workerSecret, workerId, jobId: job.id });
     await uploadMp4(upload.uploadUrl, completedArtifact.finalPath);

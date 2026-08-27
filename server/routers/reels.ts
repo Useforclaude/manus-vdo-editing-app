@@ -29,6 +29,7 @@ import {
 } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getHyperFramesLocalPlanError } from "../hyperframesPolicy";
+import { getFinalDuplicateError, getRenderQualityError } from "../renderQualityControl";
 import {
   ANALYSIS_PROVIDERS,
   COMPOSITION_MODES,
@@ -157,6 +158,16 @@ export const reelsRouter = router({
     }
     const parsedPlan = editPlanSchema.safeParse(JSON.parse(project.edlJson));
     if (!parsedPlan.success) throw new TRPCError({ code: "BAD_REQUEST", message: "The stored EDL is invalid." });
+    const qualityError = getRenderQualityError(parsedPlan.data);
+    if (qualityError) throw new TRPCError({ code: "BAD_REQUEST", message: qualityError });
+    const storedCandidates = await listExistingBatchPlans(project.id, ctx.user.id);
+    const existingPlans = storedCandidates.flatMap((candidate) => {
+      if (candidate.editPlanJson === project.edlJson) return [];
+      const parsed = editPlanSchema.safeParse(JSON.parse(candidate.editPlanJson));
+      return parsed.success ? [parsed.data] : [];
+    });
+    const duplicateError = getFinalDuplicateError(parsedPlan.data, existingPlans);
+    if (duplicateError) throw new TRPCError({ code: "BAD_REQUEST", message: duplicateError });
     if (project.compositionMode === "hyperframes") {
       const policyError = getHyperFramesLocalPlanError(parsedPlan.data);
       if (policyError) throw new TRPCError({ code: "BAD_REQUEST", message: policyError });

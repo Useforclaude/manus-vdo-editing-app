@@ -1,5 +1,5 @@
 import { copyFile, stat } from "node:fs/promises";
-import { renderHyperFrames, validateRendererDependencies } from "../src/render";
+import { renderHyperFrames, validateRenderedMp4, validateRendererDependencies } from "../src/render";
 import type { ClaimedJob, EditPlan } from "../src/types";
 
 const plan: EditPlan = {
@@ -33,6 +33,7 @@ await validateRendererDependencies();
 const artifact = await renderHyperFrames(job, plan, async (progress, stage) => {
   console.log(`Progress ${progress}% — ${stage}`);
 });
+await validateRenderedMp4(artifact.finalPath, plan.durationMs, false);
 const outputPath = "/home/ubuntu/video-analysis/hyperframes-local-motion-smoke.mp4";
 await copyFile(artifact.finalPath, outputPath);
 const info = await stat(outputPath);

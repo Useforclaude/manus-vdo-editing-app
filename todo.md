@@ -8,7 +8,7 @@
 - [x] Build an interactive visual timeline mapped to the editable EDL.
 - [x] Implement composition-mode selection for Remotion and alternate HyperFrames motion-graphics segments.
 - [x] Provide approved-plan render status, processing stages, and completed MP4 download state.
-- [ ] Add resilient UX states for empty projects, validation errors, analysis pending, render queued, rendering, failed, and completed.
+- [x] Add resilient UX states for empty projects, validation errors, analysis pending, render queued, rendering, failed, and completed.
 - [x] Write and run Vitest coverage for edit-plan validation and project/render workflow behavior.
 - [x] Verify the responsive UI in desktop and mobile viewports.
 - [x] Localize the primary navigation, workflow controls, validation messages, and render states in Thai.
@@ -19,7 +19,7 @@
 - [x] Add explicit project creation, selection, and switching for multiple batch projects.
 - [x] Add shot-level voiceover alignment fields to the EDL model and validation.
 - [x] Make the visual timeline support selecting segments and adjusting their timing directly.
-- [ ] Add unit coverage for project and render-queue mutations.
+- [x] Add unit coverage for project and render-queue mutations.
 - [x] Design a local renderer-worker contract that securely pulls queued jobs and reports render progress and results.
 - [x] Create a local Remotion and FFmpeg worker package with installation and run instructions.
 - [x] Add authenticated endpoints for worker registration, job claiming, progress reporting, and MP4 completion.
@@ -33,7 +33,8 @@
 - [x] Wire uploaded footage and voiceover storage URLs into approved EDLs before render jobs are queued.
 - [x] Replace the current shared-secret completion with HMAC-signed renderer progress and completion payloads.
 - [ ] Verify a full local-worker flow that claims a job, renders a valid MP4, uploads it, and makes the download URL available in the app.
-- [ ] Add quality-control checkpoints for media validity, timing, captions, and duplicate detection before completed delivery.
+- [x] Add quality-control checkpoints for media validity, timing, captions, and duplicate detection before completed delivery.
+- [x] Block duplicate-over-threshold plans at final render completion, in addition to batch-planning uniqueness checks.
 - [x] Run a local Remotion and FFmpeg smoke test that produces a 1080×1920 H.264 MP4 from a title-card EDL.
 - [ ] Verify the complete real-file footage upload, registration, and library-refresh flow in the browser.
 - [x] Add accessible drag-and-drop upload zones for footage and voiceover with per-file status, success, and failure states.
