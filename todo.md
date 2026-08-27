@@ -54,3 +54,4 @@
 - [x] Evaluate HyperFrames Cloud against the local Remotion and FFmpeg worker; select free local/self-hosted HyperFrames rather than paid managed cloud rendering.
 - [x] Decide not to add a HeyGen API key, Cloud preflight, submission, or job-status tracking because the approved renderer uses the free local HyperFrames path.
 - [x] Add a local HyperFrames motion-graphics renderer and Thai UI choice that clearly routes footage edits to the local worker and graphics-only edits to HyperFrames on the operator's machine.
+- [ ] Diagnose and fix the Footage Library upload `Failed to fetch` error reported during real browser use.

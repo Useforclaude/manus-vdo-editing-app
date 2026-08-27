@@ -33,6 +33,30 @@ const providerLabels = { gemini: "Gemini", claude: "Claude", gpt: "GPT" } as con
 const compositionLabels = { remotion: "Remotion", hyperframes: "HyperFrames" } as const;
 type UploadEvent = { id: string; name: string; kind: "footage" | "voiceover"; status: "preparing" | "uploading" | "complete" | "failed"; message?: string };
 
+function getUploadAuthorization(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem("manus-cookie");
+    const token = raw?.split(";").find((value) => value.trim().startsWith("manus-cookie="))?.trim().slice("manus-cookie=".length);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+async function uploadMediaThroughApp(file: File, projectId: number, kind: "footage" | "voiceover") {
+  const response = await fetch(`/api/media-upload?projectId=${projectId}&kind=${kind}`, {
+    method: "POST",
+    headers: { ...getUploadAuthorization(), "Content-Type": file.type || (kind === "footage" ? "video/mp4" : "audio/mpeg"), "X-Upload-Filename": file.name },
+    credentials: "include",
+    body: file,
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(payload?.error || `อัปโหลดไม่สำเร็จ (${response.status})`);
+  }
+  return response.json() as Promise<{ key: string; storageUrl: string }>;
+}
+
 function formatTime(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000);
   return `00:${String(seconds).padStart(2, "0")}`;
@@ -148,10 +172,8 @@ export default function Home() {
   const createBatch = trpc.reels.createBatch.useMutation();
   const planBatchCandidates = trpc.reels.planBatchCandidates.useMutation();
   const updateBatchCandidate = trpc.reels.updateBatchCandidate.useMutation();
-  const prepareFootageUpload = trpc.reels.prepareFootageUpload.useMutation();
   const registerFootage = trpc.reels.registerFootage.useMutation();
   const analyzeFootage = trpc.reels.analyzeFootage.useMutation();
-  const prepareVoiceoverUpload = trpc.reels.prepareVoiceoverUpload.useMutation();
   const registerVoiceover = trpc.reels.registerVoiceover.useMutation();
 
   useEffect(() => {
@@ -274,10 +296,8 @@ export default function Home() {
         try {
           if (!file.type.startsWith("video/")) throw new Error("ไม่ใช่ไฟล์วิดีโอ");
           const metadata = await readVideoMetadata(file);
-          const target = await prepareFootageUpload.mutateAsync({ projectId: activeProjectId, filename: file.name, mimeType: file.type || "video/mp4" });
           updateUploadEvent(eventId, { status: "uploading", message: "กำลังส่งไฟล์ไปยัง library" });
-          const uploaded = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "video/mp4" }, body: file });
-          if (!uploaded.ok) throw new Error("อัปโหลดไม่สำเร็จ");
+          const target = await uploadMediaThroughApp(file, activeProjectId, "footage");
           await registerFootage.mutateAsync({ projectId: activeProjectId, filename: file.name, storageKey: target.key, storageUrl: target.storageUrl, ...metadata });
           updateUploadEvent(eventId, { status: "complete", message: "เพิ่มใน Footage Library แล้ว" });
         } catch (error) {
@@ -321,10 +341,8 @@ export default function Home() {
       if (!file.type.startsWith("audio/")) throw new Error(`${file.name} ไม่ใช่ไฟล์เสียง`);
       const activeProjectId = projectId ?? await persistPlan(plan);
       const durationMs = await readAudioMetadata(file);
-      const target = await prepareVoiceoverUpload.mutateAsync({ projectId: activeProjectId, filename: file.name, mimeType: file.type || "audio/mpeg" });
       updateUploadEvent(eventId, { status: "uploading", message: "กำลังส่ง master audio" });
-      const uploaded = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "audio/mpeg" }, body: file });
-      if (!uploaded.ok) throw new Error(`อัปโหลด ${file.name} ไม่สำเร็จ`);
+      const target = await uploadMediaThroughApp(file, activeProjectId, "voiceover");
       const created = await registerVoiceover.mutateAsync({ projectId: activeProjectId, label: file.name, source: "uploaded", storageKey: target.key, storageUrl: target.storageUrl, durationMs });
       const nextPlan: EditPlan = { ...plan, voiceover: { ...plan.voiceover, assetId: String(created.id), assetName: file.name, durationMs, url: target.storageUrl } };
       setPlan(nextPlan);
